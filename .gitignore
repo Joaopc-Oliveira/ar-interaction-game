@@ -1,0 +1,5 @@
+*.tflite
+*.task
+.idea/
+.venv/
+__pycache__/
