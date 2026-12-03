@@ -32,26 +32,37 @@ def detect_face(frame):
     return None
 
 
-# Sobrepor a Suzanne à face
+
 def overlay_suzanne(frame, x, y, w, h):
 
-    # Garantir que a imagem fica dentro do frame
-    x = max(0, x)
-    y = max(0, y)
+    # Dimensões originais da Suzanne
+    img_h, img_w = suzanne.shape[:2]
 
-    w = min(w, frame.shape[1] - x)
-    h = min(h, frame.shape[0] - y)
 
-    if w <= 0 or h <= 0:
+    new_h = int(h * 1.3)
+    new_w = int(new_h * img_w / img_h)
+
+    resized = cv2.resize(suzanne, (new_w, new_h))
+
+    x = x + (w - new_w) // 2
+    y = y + (h - new_h) // 2
+
+
+    x1 = max(0, x)
+    y1 = max(0, y)
+    x2 = min(frame.shape[1], x + new_w)
+    y2 = min(frame.shape[0], y + new_h)
+
+    if x1 >= x2 or y1 >= y2:
         return
 
-    # Redimensionar a Suzanne
-    resized = cv2.resize(suzanne, (w, h))
+    resized = resized[
+        y1-y:y2-y,
+        x1-x:x2-x
+    ]
 
-    # Região da face
-    roi = frame[y:y+h, x:x+w]
+    roi = frame[y1:y2, x1:x2]
 
-    # Verificar se existe canal de transparência
     if resized.shape[2] == 4:
 
         alpha = resized[:, :, 3] / 255.0
@@ -63,7 +74,7 @@ def overlay_suzanne(frame, x, y, w, h):
             )
 
     else:
-        frame[y:y+h, x:x+w] = resized
+        frame[y1:y2, x1:x2] = resized
 
 
 cap = cv2.VideoCapture(0)
