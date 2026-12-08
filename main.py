@@ -3,7 +3,6 @@ import mediapipe as mp
 import time
 import numpy as np
 
-
 options = mp.tasks.vision.FaceDetectorOptions(
     base_options=mp.tasks.BaseOptions(
         model_asset_path="blaze_face_short_range.tflite"
@@ -12,7 +11,6 @@ options = mp.tasks.vision.FaceDetectorOptions(
 )
 
 face_detection = mp.tasks.vision.FaceDetector.create_from_options(options)
-
 
 gesture_options = mp.tasks.vision.GestureRecognizerOptions(
     base_options=mp.tasks.BaseOptions(
@@ -25,12 +23,10 @@ gesture_recognizer = mp.tasks.vision.GestureRecognizer.create_from_options(
     gesture_options
 )
 
-
 suzanne = cv2.imread("suzanne.png", cv2.IMREAD_UNCHANGED)
 
 if suzanne is None:
     raise FileNotFoundError("suzanne.png not found")
-
 
 def detect_face(frame):
 
@@ -48,8 +44,7 @@ def detect_face(frame):
 
     return None
 
-
-def detect_peace(frame):
+def detect_gesture(frame):
 
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
@@ -64,12 +59,10 @@ def detect_peace(frame):
 
         gesture = results.gestures[0][0]
 
-        if gesture.category_name == "Victory":
-            if gesture.score > 0.6:
-                return True
+        if gesture.score > 0.6:
+            return gesture.category_name
 
-    return False
-
+    return None
 
 def overlay_suzanne(frame, x, y, w, h):
 
@@ -111,18 +104,32 @@ def overlay_suzanne(frame, x, y, w, h):
     else:
         frame[y1:y2, x1:x2] = resized
 
+challenges = [
+    ("Victory", "Show the peace gesture!", 10),
+    ("Thumb_Up", "Show thumbs up!", 10),
+    ("Open_Palm", "Show an open palm!", 10),
+    ("Pointing_Up", "Point your index finger up!", 10),
+    ("Closed_Fist", "Make a closed fist!", 10)
+]
 
 score = 0
+current_challenge = 0
 time_limit = 8
-game_finished = False
-start_time = None
-message = "Show the peace gesture!"
-message_color = (255, 255, 255)
 remaining_time = time_limit
 
+game_finished = False
+challenge_finished = False
+
+start_time = None
+feedback_start = None
+feedback_duration = 1
+
+message = challenges[0][1]
+message_color = (255, 255, 255)
+
+max_score = sum(challenge[2] for challenge in challenges)
 
 cap = cv2.VideoCapture(0)
-
 
 while cap.isOpened():
 
@@ -131,11 +138,12 @@ while cap.isOpened():
     if not ret:
         break
 
-    if start_time is None:
-        start_time = time.monotonic()
-
     face = detect_face(frame)
-    peace = detect_peace(frame)
+
+    detected_gesture = None
+
+    if not game_finished and not challenge_finished:
+        detected_gesture = detect_gesture(frame)
 
     if face is not None:
 
@@ -148,29 +156,63 @@ while cap.isOpened():
 
     if not game_finished:
 
-        elapsed_time = time.monotonic() - start_time
+        if challenge_finished:
 
-        remaining_time = max(
-            0, time_limit - elapsed_time
-        )
+            if time.monotonic() - feedback_start >= feedback_duration:
 
-        if remaining_time <= 0:
+                current_challenge += 1
+                challenge_finished = False
 
-            message = "Time is up!"
-            message_color = (0, 0, 255)
-            game_finished = True
+                if current_challenge >= len(challenges):
 
-        elif peace:
+                    game_finished = True
+                    message = "Game finished!"
+                    message_color = (0, 255, 0)
+                    remaining_time = 0
 
-            score += 10
+                else:
 
-            message = "Peace detected! +10 points"
-            message_color = (0, 255, 0)
-            game_finished = True
+                    start_time = None
+                    remaining_time = time_limit
+
+                    message = challenges[current_challenge][1]
+                    message_color = (255, 255, 255)
+
+        else:
+
+            if start_time is None:
+                start_time = time.monotonic()
+
+            requested_gesture = challenges[current_challenge][0]
+            challenge_points = challenges[current_challenge][2]
+
+            elapsed_time = time.monotonic() - start_time
+
+            remaining_time = max(
+                0, time_limit - elapsed_time
+            )
+
+            if remaining_time <= 0:
+
+                message = "Time is up!"
+                message_color = (0, 0, 255)
+
+                challenge_finished = True
+                feedback_start = time.monotonic()
+
+            elif detected_gesture == requested_gesture:
+
+                score += challenge_points
+
+                message = f"Correct! +{challenge_points} points"
+                message_color = (0, 255, 0)
+
+                challenge_finished = True
+                feedback_start = time.monotonic()
 
     cv2.putText(
         frame,
-        f"Score: {score}",
+        f"Score: {score}/{max_score}",
         (20, 35),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.8,
@@ -178,20 +220,32 @@ while cap.isOpened():
         2
     )
 
-    cv2.putText(
-        frame,
-        f"Time: {remaining_time:.1f}s",
-        (20, 70),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.8,
-        (255, 255, 255),
-        2
-    )
+    if not game_finished:
+
+        cv2.putText(
+            frame,
+            f"Time: {remaining_time:.1f}s",
+            (20, 70),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (255, 255, 255),
+            2
+        )
+
+        cv2.putText(
+            frame,
+            f"Challenge: {current_challenge + 1}/{len(challenges)}",
+            (20, 105),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (255, 255, 255),
+            2
+        )
 
     cv2.putText(
         frame,
         message,
-        (20, 110),
+        (20, 145),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.7,
         message_color,
@@ -202,8 +256,18 @@ while cap.isOpened():
 
         cv2.putText(
             frame,
+            f"Final score: {score}/{max_score}",
+            (20, 185),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (0, 255, 0),
+            2
+        )
+
+        cv2.putText(
+            frame,
             "Press R to restart",
-            (20, 145),
+            (20, 220),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.7,
             (255, 255, 255),
@@ -220,12 +284,17 @@ while cap.isOpened():
     if key == ord('r'):
 
         score = 0
+        current_challenge = 0
         remaining_time = time_limit
-        start_time = None
-        game_finished = False
-        message = "Show the peace gesture!"
-        message_color = (255, 255, 255)
 
+        game_finished = False
+        challenge_finished = False
+
+        start_time = None
+        feedback_start = None
+
+        message = challenges[0][1]
+        message_color = (255, 255, 255)
 
 cap.release()
 face_detection.close()
