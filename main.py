@@ -3,6 +3,7 @@ import mediapipe as mp
 import time
 import numpy as np
 
+
 options = mp.tasks.vision.FaceDetectorOptions(
     base_options=mp.tasks.BaseOptions(
         model_asset_path="blaze_face_short_range.tflite"
@@ -11,6 +12,7 @@ options = mp.tasks.vision.FaceDetectorOptions(
 )
 
 face_detection = mp.tasks.vision.FaceDetector.create_from_options(options)
+
 
 gesture_options = mp.tasks.vision.GestureRecognizerOptions(
     base_options=mp.tasks.BaseOptions(
@@ -23,10 +25,12 @@ gesture_recognizer = mp.tasks.vision.GestureRecognizer.create_from_options(
     gesture_options
 )
 
+
 suzanne = cv2.imread("suzanne.png", cv2.IMREAD_UNCHANGED)
 
 if suzanne is None:
     raise FileNotFoundError("suzanne.png not found")
+
 
 def detect_face(frame):
 
@@ -44,6 +48,52 @@ def detect_face(frame):
 
     return None
 
+
+def detect_ok(landmarks):
+
+    points = np.array([
+        [lm.x, lm.y, lm.z] for lm in landmarks
+    ])
+
+    palm_size = np.linalg.norm(points[0] - points[9])
+
+    if palm_size == 0:
+        return False
+
+    thumb_index_distance = np.linalg.norm(
+        points[4] - points[8]
+    )
+
+    def finger_extended(mcp, pip, tip):
+
+        v1 = points[mcp] - points[pip]
+        v2 = points[tip] - points[pip]
+
+        denominator = np.linalg.norm(v1) * np.linalg.norm(v2)
+
+        if denominator == 0:
+            return False
+
+        cosine = np.dot(v1, v2) / denominator
+
+        angle = np.degrees(
+            np.arccos(np.clip(cosine, -1.0, 1.0))
+        )
+
+        return angle > 150
+
+    middle = finger_extended(9, 10, 12)
+    ring = finger_extended(13, 14, 16)
+    pinky = finger_extended(17, 18, 20)
+
+    return (
+        thumb_index_distance < palm_size * 0.25
+        and middle
+        and ring
+        and pinky
+    )
+
+
 def detect_gesture(frame):
 
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -55,6 +105,13 @@ def detect_gesture(frame):
 
     results = gesture_recognizer.recognize(mp_image)
 
+    if results.hand_world_landmarks:
+
+        landmarks = results.hand_world_landmarks[0]
+
+        if detect_ok(landmarks):
+            return "OK"
+
     if results.gestures and results.gestures[0]:
 
         gesture = results.gestures[0][0]
@@ -63,6 +120,7 @@ def detect_gesture(frame):
             return gesture.category_name
 
     return None
+
 
 def overlay_suzanne(frame, x, y, w, h):
 
@@ -104,13 +162,16 @@ def overlay_suzanne(frame, x, y, w, h):
     else:
         frame[y1:y2, x1:x2] = resized
 
+
 challenges = [
     ("Victory", "Show the peace gesture!", 10),
     ("Thumb_Up", "Show thumbs up!", 10),
     ("Open_Palm", "Show an open palm!", 10),
     ("Pointing_Up", "Point your index finger up!", 10),
-    ("Closed_Fist", "Make a closed fist!", 10)
+    ("Closed_Fist", "Make a closed fist!", 10),
+    ("OK", "Show the OK gesture!", 10)
 ]
+
 
 score = 0
 current_challenge = 0
@@ -129,7 +190,9 @@ message_color = (255, 255, 255)
 
 max_score = sum(challenge[2] for challenge in challenges)
 
+
 cap = cv2.VideoCapture(0)
+
 
 while cap.isOpened():
 
@@ -295,6 +358,7 @@ while cap.isOpened():
 
         message = challenges[0][1]
         message_color = (255, 255, 255)
+
 
 cap.release()
 face_detection.close()
