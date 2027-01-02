@@ -2,6 +2,7 @@ import cv2
 import mediapipe as mp
 import time
 import numpy as np
+from ultralytics import YOLO
 
 
 options = mp.tasks.vision.FaceDetectorOptions(
@@ -38,6 +39,9 @@ pose_options = mp.tasks.vision.PoseLandmarkerOptions(
 pose_landmarker = mp.tasks.vision.PoseLandmarker.create_from_options(
     pose_options
 )
+
+
+object_detector = YOLO("yolo11n.pt")
 
 
 suzanne = cv2.imread("suzanne.png", cv2.IMREAD_UNCHANGED)
@@ -281,6 +285,23 @@ def detect_body_gesture(frame, requested_gesture):
     return False
 
 
+def detect_object(frame, requested_object):
+
+    result = object_detector.predict(
+        frame, conf=0.5, imgsz=416, verbose=False
+    )[0]
+
+    if result.boxes is None:
+        return False
+
+    for class_id in result.boxes.cls.tolist():
+
+        if result.names[int(class_id)] == requested_object:
+            return True
+
+    return False
+
+
 def overlay_suzanne(frame, x, y, w, h):
 
     img_h, img_w = suzanne.shape[:2]
@@ -335,7 +356,8 @@ challenges = [
     ("body", "Both_Arms_Up", "Raise both arms!", 10),
     ("body", "Arms_Crossed", "Cross your arms over your chest!", 10),
     ("body", "Arms_Horizontal", "Extend your arms sideways!", 10),
-    ("body", "Double_Biceps", "Flex both biceps!", 20)
+    ("body", "Double_Biceps", "Flex both biceps!", 20),
+    ("object", "bottle", "Show a bottle!", 10)
 ]
 
 
@@ -391,6 +413,12 @@ try:
             elif challenge_type == "body":
 
                 correct_detection = detect_body_gesture(
+                    frame, requested_gesture
+                )
+
+            elif challenge_type == "object":
+
+                correct_detection = detect_object(
                     frame, requested_gesture
                 )
 
