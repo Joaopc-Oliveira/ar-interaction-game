@@ -357,7 +357,9 @@ challenges = [
     ("body", "Arms_Crossed", "Cross your arms over your chest!", 10),
     ("body", "Arms_Horizontal", "Extend your arms sideways!", 10),
     ("body", "Double_Biceps", "Flex both biceps!", 20),
-    ("object", "bottle", "Show a bottle!", 10)
+    ("object", "bottle", "Show a bottle!", 10),
+    ("object", "sports ball", "Show a ball!", 10),
+    ("object", "cell phone", "Show a mobile phone!", 10)
 ]
 
 
