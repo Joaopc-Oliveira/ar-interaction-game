@@ -359,7 +359,9 @@ challenges = [
     ("body", "Double_Biceps", "Flex both biceps!", 20),
     ("object", "bottle", "Show a bottle!", 10),
     ("object", "sports ball", "Show a ball!", 10),
-    ("object", "cell phone", "Show a mobile phone!", 10)
+    ("object", "cell phone", "Show a mobile phone!", 10),
+    ("object", "laptop", "Show a laptop!", 20),
+    ("object", "chair", "Show a chair!", 10)
 ]
 
 
